@@ -1,0 +1,24 @@
+name: saathi_ai
+description: Private voice AI assistant with video editing
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter: {sdk: flutter}
+  http: ^1.2.0
+  flutter_secure_storage: ^9.2.2
+  local_auth: ^2.3.0
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.0
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+  encrypt: ^5.0.3
+  path_provider: ^2.1.4
+  file_picker: ^8.1.0
+  video_player: ^2.9.0
+  ffmpeg_kit_flutter_new: ^3.1.0
+  gal: ^2.3.0
+  url_launcher: ^6.3.0
+flutter:
+  uses-material-design: true
