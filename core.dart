@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:encrypt/encrypt.dart' as enc;
@@ -37,6 +38,8 @@ class AppState extends ChangeNotifier {
   List<Msg> msgs = [];
   List<Task> tasks = [];
   String? video, videoMsg;
+  String boot = '';
+  bool _notifReady = false;
   final _stt = SpeechToText();
   final _tts = FlutterTts();
   final _n = FlutterLocalNotificationsPlugin();
@@ -66,6 +69,8 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    boot = 'Storage khul raha hai...';
+    notifyListeners();
     try {
       final c = await _vault.read(key: 'cfg');
       if (c != null) {
@@ -84,13 +89,29 @@ class AppState extends ChangeNotifier {
         tasks = [for (final t in d['tasks']) Task.fromJson(t)];
         msgs = [for (final m in d['chats']) Msg(m['r'], m['c'])];
       }
-    } catch (_) {}
-    tzdata.initializeTimeZones();
-    await _n.initialize(const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
-    final a = _n.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    await a?.requestNotificationsPermission();
-    await a?.requestExactAlarmsPermission();
-    _tts.setCompletionHandler(() { if (auto) listen(send); });
+    } catch (e) {
+      status = 'Storage error: $e';
+    }
+    boot = 'Start ho raha hai...';
+    notifyListeners();
+    try { _tts.setCompletionHandler(() { if (auto) listen(send); }); } catch (_) {}
+    unawaited(_initNotifs()); // peeche chalta hai, startup rokta nahi
+  }
+
+  Future<void> _initNotifs() async {
+    try {
+      tzdata.initializeTimeZones();
+      await _n.initialize(const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher'))).timeout(const Duration(seconds: 10));
+      _notifReady = true;
+      await _n.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+    } catch (e) {
+      status = 'Reminder setup fail: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> allowExact() async {
+    try { await _n.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestExactAlarmsPermission(); } catch (_) {}
   }
 
   Future<void> saveCfg() async {
@@ -204,11 +225,17 @@ Agar user koi kaam karwana chahe to jawab ke baad alag line mein likho (sirf tab
 
   // ---------- schedule ----------
   Future<void> _schedule(int id, String title, DateTime when) async {
-    if (when.isBefore(DateTime.now())) return;
-    await _n.zonedSchedule(id, 'Saathi AI', title, tz.TZDateTime.from(when, tz.UTC),
-        const NotificationDetails(android: AndroidNotificationDetails('rem', 'Reminders', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private)),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime);
+    if (!_notifReady || when.isBefore(DateTime.now())) return;
+    try {
+      final exact = await _n.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.canScheduleExactNotifications() ?? false;
+      await _n.zonedSchedule(id, 'Saathi AI', title, tz.TZDateTime.from(when, tz.UTC),
+          const NotificationDetails(android: AndroidNotificationDetails('rem', 'Reminders', importance: Importance.high, priority: Priority.high, visibility: NotificationVisibility.private)),
+          androidScheduleMode: exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime);
+    } catch (e) {
+      status = 'Reminder set nahi hua: $e';
+      notifyListeners();
+    }
   }
 
   Future<void> addTask(String title, DateTime? at) async {

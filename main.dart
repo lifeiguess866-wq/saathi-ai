@@ -6,15 +6,48 @@ import 'package:local_auth/local_auth.dart';
 import 'package:video_player/video_player.dart';
 import 'core.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final s = AppState();
-  await s.load();
   runApp(MaterialApp(
     title: 'Saathi AI',
     theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFFF4B63F), brightness: Brightness.dark),
-    home: Gate(s),
+    home: Boot(s),
   ));
+}
+
+/// Pehle screen dikhati hai, phir andar ka data load karti hai (15 sec se zyada nahi rukti).
+class Boot extends StatefulWidget {
+  final AppState s;
+  const Boot(this.s, {super.key});
+  @override
+  State<Boot> createState() => _BootState();
+}
+
+class _BootState extends State<Boot> {
+  bool done = false;
+  @override
+  void initState() { super.initState(); _go(); }
+  Future<void> _go() async {
+    try {
+      await widget.s.load().timeout(const Duration(seconds: 15));
+    } catch (e) {
+      widget.s.status = 'Start error: $e';
+    }
+    if (mounted) setState(() => done = true);
+  }
+  @override
+  Widget build(BuildContext c) => done
+      ? Gate(widget.s)
+      : Scaffold(
+          body: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              ListenableBuilder(listenable: widget.s, builder: (c, _) => Text(widget.s.boot)),
+            ]),
+          ),
+        );
 }
 
 /// App lock: fingerprint/PIN, aur background mein jaate hi dobara lock.
@@ -332,6 +365,7 @@ class _SetupTabState extends State<SetupTab> {
           child: const Text('Save'),
         ),
         const SizedBox(height: 8),
+        OutlinedButton(onPressed: s.allowExact, child: const Text('Exact reminders allow karo')),
         OutlinedButton(onPressed: s.wipeChats, child: const Text('Saari chat mitao')),
         OutlinedButton(onPressed: s.wipeCache, child: const Text('Cache saaf karo')),
         const Padding(padding: EdgeInsets.all(12), child: Text('Keys aur chat sirf is phone mein encrypted rehti hain. Jo text AI ko jaata hai wo us company ke server tak jaata hai.')),
