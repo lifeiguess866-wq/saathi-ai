@@ -41,6 +41,13 @@ jobs:
               t=t.replace('minSdkVersion flutter.minSdkVersion','minSdkVersion 24').replace('compileOptions {','compileOptions {\n        coreLibraryDesugaringEnabled true',1)
               t+="\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
           open(g,'w').write(t)
+          rb=glob.glob('app/android/build.gradle*')[0]
+          rt=open(rb).read()
+          if rb.endswith('.kts'):
+              fix='subprojects {\n    if (name != "app") {\n        val fixSdk = Action<Project> {\n            extensions.findByName("android")?.let { e ->\n                try {\n                    val cur = e.javaClass.getMethod("getCompileSdk").invoke(e) as Int?\n                    if (cur == null || cur < 36) e.javaClass.getMethod("setCompileSdk", Int::class.javaObjectType).invoke(e, 36)\n                } catch (_: Exception) {}\n            }\n        }\n        if (state.executed) fixSdk.execute(this) else afterEvaluate(fixSdk)\n    }\n}\n'
+          else:
+              fix="subprojects {\n    if (name != 'app') {\n        afterEvaluate { p ->\n            if (p.hasProperty('android')) { p.android.compileSdkVersion 36 }\n        }\n    }\n}\n"
+          open(rb,'w').write(fix+rt)
           PY
       - name: APK banao
         working-directory: app
